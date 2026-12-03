@@ -2,8 +2,8 @@ from sqlalchemy import select
 
 from ..models import User
 from ..model_mixins import BelongsToOrgMixin, IdMixin, TimestampMixin
-from ...extensions import db, open_client
-from ...utils import generate_token
+from ...extensions import db
+from ...utils import generate_token, working_seconds
 from ...utils import SerializableEnum
 
 
@@ -77,3 +77,13 @@ class LicensePlateMove(db.BaseModel, IdMixin, TimestampMixin, BelongsToOrgMixin)
         )
         for k, v in payload.items():
             setattr(report, k, v)
+
+    def dwell_seconds(self, schedule, now=None):
+        """How long the item stayed (or has stayed so far) at dest_location_id."""
+        end = self.left_at or now
+        return working_seconds(self.created_at, end, schedule)
+
+    def is_stalled(self, threshold_seconds, schedule, now=None):
+        if threshold_seconds is None:
+            return False
+        return self.dwell_seconds(schedule, now) >= threshold_seconds

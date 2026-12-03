@@ -8,6 +8,9 @@ from flask import (
     jsonify, make_response
 )
 from opensearchpy import OpenSearch, RequestsHttpConnection
+from dataclasses import dataclass
+from datetime import datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 
 class DataValidationError(Exception):
@@ -102,3 +105,41 @@ def setup_opensearch():
         timeout=300,
     )
     return client
+
+
+@dataclass(frozen=True)
+class WorkSchedule:
+    tz: str              # e.g. "America/Denver"
+    start_hour: int      # e.g. 7
+    end_hour: int        # e.g. 17; may be < start_hour for a shift ending after midnight
+    work_days: tuple     # Monday=0 … Sunday=6
+
+
+def working_seconds(start, end, schedule):
+    """Seconds between start and end that fall inside working hours.
+
+    start/end are naive UTC datetimes (how the DB stores them).
+    With no schedule, returns plain elapsed seconds.
+    """
+    if start is None or end is None or end <= start:
+        return 0.0
+    if schedule is None:
+        return (end - start).total_seconds()
+
+    tz = ZoneInfo(schedule.tz)
+    s = start.replace(tzinfo=timezone.utc).astimezone(tz)
+    e = end.replace(tzinfo=timezone.utc).astimezone(tz)
+
+    total = 0.0
+    # Start one day early so a shift that began the previous evening is included.
+    day = s.date() - timedelta(days=1)
+    while day <= e.date():
+        if day.weekday() in schedule.work_days:
+            win_start = datetime.combine(day, time(schedule.start_hour), tz)
+            end_day = day if schedule.end_hour > schedule.start_hour else day + timedelta(days=1)
+            win_end = datetime.combine(end_day, time(schedule.end_hour), tz)
+            overlap = (min(e, win_end) - max(s, win_start)).total_seconds()
+            if overlap > 0:
+                total += overlap
+        day += timedelta(days=1)
+    return total

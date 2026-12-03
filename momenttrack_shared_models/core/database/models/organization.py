@@ -4,12 +4,13 @@ from ..model_mixins import (
     BelongsToOrgMixin
 )
 from ..models import Role, User
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, ARRAY
 from sqlalchemy_json import mutable_json_type
 from ...extensions import db
 from ...utils import (
     generate_token,
-    SerializableEnum
+    SerializableEnum,
+    WorkSchedule
 )
 
 
@@ -44,6 +45,8 @@ class Organization(db.BaseModel, IdMixin, TimestampMixin):
     )
     timezone = db.Column(db.String)
     end_of_work_day_hour = db.Column(db.Integer)
+    work_day_start_hour = db.Column(db.Integer)
+    work_days = db.Column(ARRAY(db.Integer))
 
     users = db.relationship("User", backref="organization")
     roles = db.relationship("Role", lazy="dynamic")
@@ -70,6 +73,20 @@ class Organization(db.BaseModel, IdMixin, TimestampMixin):
         return self.roles.filter(
             Role.name == "admin", Role.role_type == Role.BUILTIN_GROUP
         ).first()
+
+    def work_schedule(self):
+        """Returns the schedule, or None if the org hasn't configured one."""
+        if (
+            None in (self.timezone, self.work_day_start_hour, self.end_of_work_day_hour)
+            or not self.work_days
+        ):
+            return None
+        return WorkSchedule(
+            self.timezone,
+            self.work_day_start_hour,
+            self.end_of_work_day_hour,
+            tuple(self.work_days),
+        )
 
 
 class VirtualERPTransactionStatus(SerializableEnum):
