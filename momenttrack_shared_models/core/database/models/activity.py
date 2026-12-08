@@ -51,7 +51,7 @@ class StallEventTypeEnum(SerializableEnum):
     CLOSED = "closed"
 
 
-class StallEvent(db.Model, IdMixin, TimestampMixin, BelongsToOrgMixin):
+class StallEvent(db.BaseModel, IdMixin, TimestampMixin, BelongsToOrgMixin):
     organization_id = db.Column(
         db.Integer,
         db.ForeignKey('organization.id'), nullable=False,
