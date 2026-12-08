@@ -19,7 +19,11 @@ from .shopping_list import (  # isort:skip
 )
 
 from .vendor import Vendor  # isort:skip
-from .activity import Activity, ActivityTypeEnum  # isort:skip
+from .activity import (
+    Activity, ActivityTypeEnum,
+    StallAlertRule, StallEvent,
+    StallAlertScopeEnum, StallEventTypeEnum
+)  # isort:skip
 from .activity_change_track import (  # isort:skip
     ActivityChangeTrack,
     ActivityChangeTrackFieldTypeEnum,

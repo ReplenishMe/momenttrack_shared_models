@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from sqlalchemy.dialects.postgresql import JSONB, insert
+from sqlalchemy.dialects.postgresql import JSONB, insert, ARRAY
 
 from ..model_mixins import BelongsToOrgMixin, IdMixin, TimestampMixin
 from ...extensions import db
@@ -113,3 +113,77 @@ class StallEvent(db.Model, IdMixin, TimestampMixin, BelongsToOrgMixin):
             },
         )
         session.execute(stmt)
+
+
+class StallAlertScopeEnum(SerializableEnum):
+    COMBINED = "combined"          # count stalls across all the rule's places together
+    PER_LOCATION = "per_location"  # count and alert for each place separately
+
+
+class StallAlertRule(db.Model, IdMixin, TimestampMixin, BelongsToOrgMixin):
+    """Turns stall events into emails.
+
+    Fires when `min_stalls` or more stall events are detected within the
+    last `window_seconds`, then stays quiet for `cooldown_seconds`.
+    """
+
+    COMBINED_KEY = "all"
+
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organization.id"),
+        nullable=False, index=True
+    )
+    created_by_id = db.Column(
+        db.Integer, db.ForeignKey("user.id"), nullable=True
+    )
+    name = db.Column(db.String(127), nullable=False)
+    is_active = db.Column(
+        db.Boolean, nullable=False, default=True, server_default=db.true()
+    )
+
+    location_ids = db.Column(ARRAY(db.Integer), nullable=True)
+    scope = db.Column(
+        db.Enum(StallAlertScopeEnum, native_enum=True, length=31),
+        nullable=False, default=StallAlertScopeEnum.COMBINED
+    )
+
+    min_stalls = db.Column(db.Integer, nullable=False, default=3)
+    window_seconds = db.Column(db.Integer, nullable=False, default=4 * 3600)
+    cooldown_seconds = db.Column(db.Integer, nullable=False, default=2 * 3600)
+    recipients = db.Column(ARRAY(db.String(255)), nullable=False, default=list)
+
+    last_fired = db.Column(
+        MutableDict.as_mutable(JSONB), nullable=False,
+        default=dict, server_default="{}"
+    )
+
+    __table_args__ = (
+        db.CheckConstraint("min_stalls >= 1", name="ck_stall_alert_rule_min_stalls"),
+        db.CheckConstraint("window_seconds > 0", name="ck_stall_alert_rule_window"),
+        db.CheckConstraint("cooldown_seconds >= 0", name="ck_stall_alert_rule_cooldown"),
+    )
+
+    def covers(self, location_id):
+        return not self.location_ids or location_id in self.location_ids
+
+    def _last_fired_at(self, key):
+        value = (self.last_fired or {}).get(str(key))
+        return datetime.fromisoformat(value) if value else None
+
+    def in_cooldown(self, key, now):
+        last = self._last_fired_at(key)
+        return last is not None and now < last + timedelta(seconds=self.cooldown_seconds)
+
+    def window_start(self, key, now):
+        """Earliest detected_at that still counts toward this rule.
+
+        Stalls that were already reported in an earlier email are not counted
+        again, so the same stalls cannot trigger a second email once the quiet
+        period ends.
+        """
+        start = now - timedelta(seconds=self.window_seconds)
+        last = self._last_fired_at(key)
+        return max(start, last) if last else start
+
+    def mark_fired(self, key, now):
+        self.last_fired[str(key)] = now.isoformat()
