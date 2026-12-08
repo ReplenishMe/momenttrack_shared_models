@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
 
+from sqlalchemy.ext.mutable import MutableDict
 from sqlalchemy.dialects.postgresql import JSONB, insert, ARRAY
 
 from ..model_mixins import BelongsToOrgMixin, IdMixin, TimestampMixin
@@ -120,7 +121,7 @@ class StallAlertScopeEnum(SerializableEnum):
     PER_LOCATION = "per_location"  # count and alert for each place separately
 
 
-class StallAlertRule(db.Model, IdMixin, TimestampMixin, BelongsToOrgMixin):
+class StallAlertRule(db.BaseModel, IdMixin, TimestampMixin, BelongsToOrgMixin):
     """Turns stall events into emails.
 
     Fires when `min_stalls` or more stall events are detected within the
