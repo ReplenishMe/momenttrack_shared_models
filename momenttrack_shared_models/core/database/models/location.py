@@ -157,14 +157,12 @@ class Location(db.BaseModel, IdMixin, TimestampMixin, BelongsToOrgMixin):
         }
 
         dest = locked[new_move.dest_location_id]
-        if dest.stats_seeded_at is not None:
-            dest.record_arrival(new_move.created_at, schedule)
+        dest.record_arrival(new_move.created_at, schedule)
 
         if closed_stay:
             src = locked[prev_move.dest_location_id]
             dwell = prev_move.dwell_seconds(schedule)
-            if src.stats_seeded_at is not None:
-                src.record_stay(dwell)
+            src.record_stay(dwell)
             if prev_move.is_stalled(src.stall_threshold, schedule):
                 StallEvent.upsert(
                     session, prev_move, src, dwell, StallEventTypeEnum.CLOSED
