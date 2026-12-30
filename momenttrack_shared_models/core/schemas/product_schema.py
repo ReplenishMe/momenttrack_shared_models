@@ -12,7 +12,7 @@ class ProductSchema(BaseSQLAlchemyAutoSchema):
     preferred_vendor = ma.Nested("VendorSchema", dump_only=True)  # read-only
 
     class Meta:
-        exclude = ("updated_at",)
+        exclude = ("updated_at", "license_plates", "license_plate_move")
         model = Product
         sqla_session = db.session
         load_instance = True

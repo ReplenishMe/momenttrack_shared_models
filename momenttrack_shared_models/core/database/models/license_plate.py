@@ -38,7 +38,8 @@ class LicensePlate(db.BaseModel, IdMixin, TimestampMixin, BelongsToOrgMixin):
     location_id = db.Column(
         db.Integer,
         db.ForeignKey("location.id"),
-        nullable=False
+        nullable=False,
+        index=True
     )
     parent_license_plate_id = db.Column(
         db.Integer,
